@@ -134,6 +134,10 @@ if [ ! -d "$PHPSRC/ext/redis" ]; then
     # SIGILL on the runner; tests/smoke.sh exercises the real binary instead.
     perl -0pi -e 's/PHP_TEST_BUILD\(foobar, \[\], \[\n.*?\n\s*\], \[ \$GD_SHARED_LIBADD \], \[char foobar \(\) \{\}\]\)//s' "$PHPSRC/ext/gd/config.m4"
     ! grep -q 'PHP_TEST_BUILD(foobar' "$PHPSRC/ext/gd/config.m4" || die "GD config.m4 patch did not apply"
+    # macOS has libiconv only as a .tbd stub in the SDK; 7.3 looks for .a or
+    # .dylib (7.4 also accepts .tbd).
+    perl -0pi -e 's/(test -f \$ICONV_DIR\/\$PHP_LIBDIR\/lib\$iconv_lib_name\.\$SHLIB_SUFFIX_NAME)/$1 ||\n       test -f \$ICONV_DIR\/\$PHP_LIBDIR\/lib\$iconv_lib_name.tbd/' "$PHPSRC/acinclude.m4"
+    grep -qF 'lib$iconv_lib_name.tbd' "$PHPSRC/acinclude.m4" || die "iconv .tbd patch did not apply"
     (cd "$PHPSRC" && ./buildconf --force)
 fi
 
