@@ -142,9 +142,20 @@ if [ ! -d "$PHPSRC/ext/redis" ]; then
     # and 8.0.14 carry the same change, 7.3 (EOL) never got it.
     sed -i '' 's/UBool operator==(const BreakIterator/bool operator==(const BreakIterator/; s/^UBool CodePointBreakIterator::operator==/bool CodePointBreakIterator::operator==/' \
         "$PHPSRC/ext/intl/breakiterator/codepointiterator_internal.h" "$PHPSRC/ext/intl/breakiterator/codepointiterator_internal.cpp"
-    [ "$(grep -c '^bool CodePointBreakIterator::operator==\|virtual bool operator==' \
+    [ "$(grep -cE '^bool CodePointBreakIterator::operator==|virtual bool operator==' \
         "$PHPSRC/ext/intl/breakiterator/codepointiterator_internal.h" "$PHPSRC/ext/intl/breakiterator/codepointiterator_internal.cpp" \
         | awk -F: '{ n += $2 } END { print n }')" = 2 ] || die "intl operator== patch did not apply"
+    # Static ICU 72 defines MessageFormatAdapter::getArgTypeList itself, so
+    # PHP's own definition is a duplicate symbol at link time; 7.4 prefixes
+    # its backdoor methods with php for this reason. Same rename here.
+    sed -i '' 's/MessageFormatAdapter::getArgTypeList/MessageFormatAdapter::phpGetArgTypeList/g; s/MessageFormatAdapter::getMessagePattern/MessageFormatAdapter::phpGetMessagePattern/g; s/static const Formattable::Type\* getArgTypeList(/static const Formattable::Type* phpGetArgTypeList(/; s/static const MessagePattern getMessagePattern(/static const MessagePattern phpGetMessagePattern(/' \
+        "$PHPSRC/ext/intl/msgformat/msgformat_helpers.cpp"
+    ! grep -qE 'MessageFormatAdapter::getArgTypeList|Formattable::Type\* getArgTypeList\(' "$PHPSRC/ext/intl/msgformat/msgformat_helpers.cpp" \
+        || die "intl MessageFormatAdapter patch did not apply"
+    # 7.3's libtool knows macOS deployment targets only up to 10.x; for 13.0 it
+    # links shared modules (opcache.so) without -undefined dynamic_lookup.
+    perl -pi -e 's/^(\s*)10\.\*\)$/${1}10.*|1[[1-9]]*|2[[0-9]]*)/' "$PHPSRC/build/libtool.m4"
+    [ "$(grep -cF '10.*|1[[1-9]]*|2[[0-9]]*)' "$PHPSRC/build/libtool.m4")" = 2 ] || die "libtool.m4 patch did not apply"
     (cd "$PHPSRC" && ./buildconf --force)
 fi
 
