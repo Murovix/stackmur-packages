@@ -203,11 +203,20 @@ cp modules/opcache.so "$STAGE/lib/extensions/opcache.so"
 cp LICENSE "$STAGE/share/licenses/php.txt"
 cp "$(dir "openssl-$OPENSSL.tar.gz")/LICENSE" "$STAGE/share/licenses/openssl.txt"
 cp "$(dir "icu4c-${ICU//./_}-src.tgz")/LICENSE" "$STAGE/share/licenses/icu.txt"
+# 7.3's libtool records each -L dir (the SDK, the build prefix) as an
+# LC_RPATH. Every dependency is static or an absolute /usr/lib path, so the
+# search paths are dropped (check_binary signs again afterwards).
+for b in "$STAGE/bin/php" "$STAGE/bin/php-fpm" "$STAGE/lib/extensions/opcache.so"; do
+    for r in $(otool -l "$b" | awk '$1 == "cmd" && $2 == "LC_RPATH" { getline; getline; print $2 }'); do
+        echo "dropping LC_RPATH $r from ${b##*/}"
+        install_name_tool -delete_rpath "$r" "$b"
+    done
+done
 for b in "$STAGE/bin/php" "$STAGE/bin/php-fpm" "$STAGE/lib/extensions/opcache.so"; do check_binary "$b"; done
 for b in "$STAGE/bin/php" "$STAGE/bin/php-fpm"; do
     vtool -show-build "$b" | grep -q 'minos 13.0' || die "$b does not target macOS 13.0"
     # No search path into the SDK or the build prefix may stay in the binary.
-    ! otool -l "$b" | grep -A2 LC_RPATH | grep -q path || die "$b has an LC_RPATH"
+    ! otool -l "$b" | grep -q LC_RPATH || die "$b still has an LC_RPATH"
 done
 "$STAGE/bin/php" -n -m
 "$STAGE/bin/php" -n -r 'echo OPENSSL_VERSION_TEXT, PHP_EOL;'
