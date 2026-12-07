@@ -138,6 +138,13 @@ if [ ! -d "$PHPSRC/ext/redis" ]; then
     # .dylib (7.4 also accepts .tbd).
     perl -0pi -e 's/(test -f \$ICONV_DIR\/\$PHP_LIBDIR\/lib\$iconv_lib_name\.\$SHLIB_SUFFIX_NAME)/$1 ||\n       test -f \$ICONV_DIR\/\$PHP_LIBDIR\/lib\$iconv_lib_name.tbd/' "$PHPSRC/acinclude.m4"
     grep -qF 'lib$iconv_lib_name.tbd' "$PHPSRC/acinclude.m4" || die "iconv .tbd patch did not apply"
+    # ICU 70+ declares BreakIterator::operator== as returning bool; PHP 7.4.27
+    # and 8.0.14 carry the same change, 7.3 (EOL) never got it.
+    sed -i '' 's/UBool operator==(const BreakIterator/bool operator==(const BreakIterator/; s/^UBool CodePointBreakIterator::operator==/bool CodePointBreakIterator::operator==/' \
+        "$PHPSRC/ext/intl/breakiterator/codepointiterator_internal.h" "$PHPSRC/ext/intl/breakiterator/codepointiterator_internal.cpp"
+    [ "$(grep -c '^bool CodePointBreakIterator::operator==\|virtual bool operator==' \
+        "$PHPSRC/ext/intl/breakiterator/codepointiterator_internal.h" "$PHPSRC/ext/intl/breakiterator/codepointiterator_internal.cpp" \
+        | awk -F: '{ n += $2 } END { print n }')" = 2 ] || die "intl operator== patch did not apply"
     (cd "$PHPSRC" && ./buildconf --force)
 fi
 
