@@ -13,16 +13,16 @@ on:
         default: false
       only:
         description: >-
-          Packages to build, comma-separated (nginx, composer, php, php74, mysql,
+          Packages to build, comma-separated (nginx, composer, php, php73, php74, mysql,
           valkey, mailpit); empty builds all. Packages left out stay in the
           published list with their previous builds.
         type: string
         default: ""
       runner:
         description: >-
-          Where nginx, Composer, MySQL, Valkey and Mailpit are built: GitHub's
-          macos-15, or the owner's Mac (self-hosted, label stackmur-packages).
-          PHP is always built on GitHub. Signing and publishing always run on
+          Where nginx, Composer, PHP 7.3, MySQL, Valkey and Mailpit are built:
+          GitHub's macos-15, or the owner's Mac (self-hosted, label
+          stackmur-packages). PHP 7.4 and 8.x are always built on GitHub. Signing and publishing always run on
           GitHub, so the signing key never reaches the Mac.
         type: choice
         options: [github, mac]
@@ -203,6 +203,53 @@ jobs:
           name: dist-php-7.4
           path: dist/
 
+  php73:
+    if: github.event_name != 'pull_request' && (inputs.only == '' || contains(format(',{0},', inputs.only), ',php73,'))
+    needs: [nginx, composer]
+    runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.runner == 'mac') && fromJSON('["self-hosted","macOS","ARM64","stackmur-packages"]') || 'macos-15' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      # Owner's Mac: cargo from the Mac, build tools in the runner's tool cache.
+      - name: Toolchain on the owner's Mac
+        if: github.event_name == 'workflow_dispatch' && inputs.runner == 'mac'
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          command -v cargo || { echo "cargo not found on the runner's PATH" >&2; exit 1; }
+          echo "$(dirname "$(command -v cargo)")" >> "$GITHUB_PATH"
+          mkdir -p dist
+          tools="$(UNPINNED_LOG="$PWD/dist/unpinned-tools-php-7.3.txt" tools/build-tools.sh "$RUNNER_TOOL_CACHE/stackmur-build-tools")"
+          echo "BUILD_TOOLS_PATH=$tools" >> "$GITHUB_ENV"
+      - name: Build tools (GitHub runner only)
+        if: github.event_name != 'workflow_dispatch' || inputs.runner != 'mac'
+        run: |
+          brew install autoconf automake libtool bison re2c pkgconf cmake
+          echo "BUILD_TOOLS_PATH=$(brew --prefix bison)/bin:$(brew --prefix)/bin" >> "$GITHUB_ENV"
+      - name: Build PHP 7.3
+        run: UNPINNED_LOG="$PWD/dist/unpinned-php-7.3.txt" recipes/php73.sh stage/php-7.3
+        env:
+          WORK_DIR: ${{ runner.temp }}/work
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: stage-*
+          path: stage
+          merge-multiple: true
+      - name: Smoke test with nginx and Composer
+        run: |
+          chmod +x stage/nginx/bin/nginx
+          SMOKE_PHP_INI_EXTRA="zend_extension=$PWD/stage/php-7.3/lib/extensions/opcache.so" SMOKE_PSR_LOG="^1" \
+            tests/smoke.sh stage/nginx stage/php-7.3 stage/composer 7.3
+      - name: Pack
+        run: |
+          mkdir -p dist
+          cargo run -q --release --manifest-path tools/pkgtool/Cargo.toml -- pack \
+            --name php-7.3 --version "$(cat stage/php-7.3.version)" \
+            --license PHP-3.01 --dir stage/php-7.3 --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-php-7.3
+          path: dist/
+
   mysql:
     if: github.event_name != 'workflow_dispatch' || inputs.only == '' || contains(format(',{0},', inputs.only), ',mysql,')
     runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.runner == 'mac') && fromJSON('["self-hosted","macOS","ARM64","stackmur-packages"]') || 'macos-15' }}
@@ -313,7 +360,7 @@ jobs:
     if: >-
       always() && !failure() && !cancelled() &&
       github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
-    needs: [pkgtool, php, php74, mysql, valkey, mailpit]
+    needs: [pkgtool, php, php73, php74, mysql, valkey, mailpit]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
