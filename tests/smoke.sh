@@ -28,7 +28,7 @@ memory_limit = 256M
 opcache.enable = 1
 opcache.enable_cli = 0
 INI
-# PHP 7.4 loads OPcache as a shared zend_extension.
+# PHP 7.3 and 7.4 load OPcache as a shared zend_extension.
 [ -z "${SMOKE_PHP_INI_EXTRA:-}" ] || printf '%s\n' "$SMOKE_PHP_INI_EXTRA" >> "$T/php.ini"
 cat > "$T/php-fpm.conf" <<CONF
 [global]
@@ -74,7 +74,8 @@ cat > "$T/www/index.php" <<'PHP'
 $need = ['bcmath','ctype','curl','dom','exif','fileinfo','filter','gd','iconv','intl',
     'mbstring','mysqli','mysqlnd','openssl','pcntl','pdo','pdo_mysql','phar','posix','redis',
     'session','simplexml','sodium','sqlite3','tokenizer','xml','xmlreader','xmlwriter','zip','zlib'];
-$missing = array_values(array_filter($need, fn ($e) => !extension_loaded($e)));
+// No arrow functions: the page also runs on PHP 7.3.
+$missing = array_values(array_filter($need, function ($e) { return !extension_loaded($e); }));
 $drivers = PDO::getAvailableDrivers();
 foreach (['mysql', 'sqlite'] as $d) { if (!in_array($d, $drivers, true)) $missing[] = "pdo:$d"; }
 // Laravel's Str::of()->explode() and others need mbstring's regex functions.
