@@ -20,7 +20,7 @@ on:
         default: ""
       runner:
         description: >-
-          Where nginx, Composer, PHP 7.3, MySQL, Valkey and Mailpit are built:
+          Where nginx, Composer, PHP 7.3, MySQL, Valkey, Mailpit and ionCube are built:
           GitHub's macos-15, or the owner's Mac (self-hosted, label
           stackmur-packages). PHP 7.4 and 8.x are always built on GitHub. Signing and publishing always run on
           GitHub, so the signing key never reaches the Mac.

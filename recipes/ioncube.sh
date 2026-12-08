@@ -39,7 +39,7 @@ for v in $SERIES; do
     [ -z "$deps" ] || die "$so links outside the OS: $deps"
     minos="$(otool -l "$so" | awk '/LC_BUILD_VERSION/ {f=1} f && $1 == "minos" {print $2; exit}')"
     [ "$(printf '%s\n13.0\n' "$minos" | sort -V | tail -n1)" = 13.0 ] || die "$so needs macOS $minos"
-    strings "$so" | grep -qF "$VERSION" || die "$so is not ionCube $VERSION"
+    strings "$so" | grep -F "$VERSION" >/dev/null || die "$so is not ionCube $VERSION"
     cp -p "$so" "$STAGE/lib/"
     codesign -v "$STAGE/lib/${so##*/}" 2>/dev/null && echo "${so##*/}: signature valid" || echo "${so##*/}: unsigned (linker ad-hoc only)"
 done
