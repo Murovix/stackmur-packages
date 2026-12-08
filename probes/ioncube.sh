@@ -63,10 +63,10 @@ print(p["url"],p["sha256"])' "$W/manifest.json" "$v")
     ext="$(dirname "$php")/../lib/extensions/opcache.so"
     [ -f "$ext" ] && opc=(-d "zend_extension=$ext")
     set +e
-    cli=$("$php" -n -d "zend_extension=$so" "${opc[@]}" -v 2>&1); c1=$?
-    mods=$("$php" -n -d "zend_extension=$so" "${opc[@]}" -m 2>&1)
-    fpmv=$("$fpm" -n -d "zend_extension=$so" "${opc[@]}" -v 2>&1); c2=$?
-    run=$("$php" -n -d "zend_extension=$so" "${opc[@]}" -r 'var_dump(function_exists("ioncube_loader_version") ? ioncube_loader_version() : null);' 2>&1)
+    cli=$("$php" -n -d "zend_extension=$so" ${opc[@]+"${opc[@]}"} -v 2>&1); c1=$?
+    mods=$("$php" -n -d "zend_extension=$so" ${opc[@]+"${opc[@]}"} -m 2>&1)
+    fpmv=$("$fpm" -n -d "zend_extension=$so" ${opc[@]+"${opc[@]}"} -v 2>&1); c2=$?
+    run=$("$php" -n -d "zend_extension=$so" ${opc[@]+"${opc[@]}"} -r 'var_dump(function_exists("ioncube_loader_version") ? ioncube_loader_version() : null);' 2>&1)
     set -e
     echo "$cli"; echo "-- fpm"; echo "$fpmv"; echo "-- ioncube_loader_version(): $run"
     echo "-- zend modules:"; echo "$mods" | sed -n '/Zend Modules/,$p'
