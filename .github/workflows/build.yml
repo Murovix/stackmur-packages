@@ -14,7 +14,7 @@ on:
       only:
         description: >-
           Packages to build, comma-separated (nginx, composer, php, php73, php74, mysql,
-          valkey, mailpit); empty builds all. Packages left out stay in the
+          valkey, mailpit, ioncube); empty builds all. Packages left out stay in the
           published list with their previous builds.
         type: string
         default: ""
@@ -355,12 +355,44 @@ jobs:
           name: dist-mailpit
           path: dist/
 
+  ioncube:
+    if: github.event_name != 'workflow_dispatch' || inputs.only == '' || contains(format(',{0},', inputs.only), ',ioncube,')
+    runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.runner == 'mac') && fromJSON('["self-hosted","macOS","ARM64","stackmur-packages"]') || 'macos-15' }}
+    steps:
+      - uses: actions/checkout@v4
+      # Owner's Mac: cargo from the Mac, nothing installed outside the runner.
+      - name: Toolchain on the owner's Mac
+        if: github.event_name == 'workflow_dispatch' && inputs.runner == 'mac'
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          command -v cargo || { echo "cargo not found on the runner's PATH" >&2; exit 1; }
+          echo "$(dirname "$(command -v cargo)")" >> "$GITHUB_PATH"
+      - name: Fetch and check
+        run: UNPINNED_LOG="$PWD/dist/unpinned-ioncube.txt" recipes/ioncube.sh stage/ioncube
+        env:
+          WORK_DIR: ${{ runner.temp }}/work
+      - name: Smoke test
+        run: tests/ioncube-smoke.sh stage/ioncube
+        env:
+          WORK_DIR: ${{ runner.temp }}/work
+      - name: Pack
+        run: |
+          mkdir -p dist
+          cargo run -q --release --manifest-path tools/pkgtool/Cargo.toml -- pack \
+            --name ioncube --version "$(cat stage/ioncube.version)" --license LicenseRef-ionCube-Loader \
+            --dir stage/ioncube --out dist
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-ioncube
+          path: dist/
+
   publish:
     # Runs when every selected job passed; jobs left out are skipped.
     if: >-
       always() && !failure() && !cancelled() &&
       github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
-    needs: [pkgtool, php, php73, php74, mysql, valkey, mailpit]
+    needs: [pkgtool, php, php73, php74, mysql, valkey, mailpit, ioncube]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
