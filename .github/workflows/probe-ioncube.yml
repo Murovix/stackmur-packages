@@ -1,0 +1,22 @@
+name: probe-ioncube
+
+# Investigation: do ionCube's macOS loaders load into the PHP packages
+# Stackmur publishes? Runs only when the probe changes or by hand; it builds
+# and publishes nothing.
+on:
+  pull_request:
+    paths: [probes/ioncube.sh, .github/workflows/probe-ioncube.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: probes/ioncube.sh 2>&1 | tee probe.log
+        env:
+          WORK_DIR: ${{ runner.temp }}/work
+      - run: grep '^RESULT' probe.log
